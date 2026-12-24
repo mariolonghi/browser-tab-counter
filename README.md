@@ -258,7 +258,7 @@ tests/        regression tests
 | `tests/test_i18n.py` | Translation coverage, placeholders, plurals, English fallback |
 | `tests/test_state.py` | Indicator, alert, settings, history and update-check states |
 | `tests/macos_app.py` | Drives the real menu-bar app through its states, with stand-in browsers |
-| `tests/macos_browsers.py` | Counts and exports from real Chrome and Safari (CI only) |
+| `tests/macos_browsers.py` | Counts and exports from real Chrome and Safari; run by hand, as it needs someone to answer the permission prompt |
 | `packaging/install_deps.sh` | Creates `.venv` from the locked requirements |
 | `packaging/verify_dmg.sh` | Checks a finished DMG like a user's Mac and the updater do, and starts it |
 | `requirements*.in` / `.txt` | Dependencies / the exact versions and hashes they resolve to |

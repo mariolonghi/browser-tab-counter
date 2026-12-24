@@ -1,9 +1,10 @@
-"""Counts and exports from real browsers — for CI's disposable Macs.
+"""Counts and exports from real browsers, including while tabs come and go.
 
-    ./.venv/bin/python tests/macos_browsers.py
+    BTC_LIVE=1 ./.venv/bin/python tests/macos_browsers.py
 
-It opens and closes tabs in Chrome and Safari, so it refuses to run elsewhere
-unless you insist with BTC_LIVE=1.
+Run it by hand, on a Mac where you don't mind it: it starts Chrome and Safari,
+opens and closes tabs in them, and quits them. macOS will ask whether the
+terminal may control each one, which is also why CI can't run this.
 """
 
 from __future__ import annotations
@@ -132,7 +133,7 @@ def exercise(name, gather, make_tab, folder):
 
 
 if __name__ == "__main__":
-    if not (os.environ.get("CI") or os.environ.get("BTC_LIVE")):
+    if not os.environ.get("BTC_LIVE"):
         sys.exit("This opens and closes tabs in your browsers; set BTC_LIVE=1 if you mean it.")
     sys.stdout.reconfigure(line_buffering=True)
     faulthandler.dump_traceback_later(240, exit=True)     # say where, if it hangs

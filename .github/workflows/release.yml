@@ -59,7 +59,7 @@ jobs:
 
   build:
     needs: [version, checks]
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 20
     permissions:
       contents: read
@@ -85,7 +85,7 @@ jobs:
 
   sign:
     needs: build
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 120
     permissions:
       contents: read
