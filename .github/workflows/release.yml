@@ -2,12 +2,17 @@ name: Build & release DMG
 
 # Push a tag like v1.0 (matching VERSION in src/appinfo.py) to build the .app,
 # sign + notarize it, and publish the .dmg as a GitHub Release. "Run workflow"
-# does everything except publishing; use it to prove a build before tagging.
+# does everything except publishing. Tag the same commit after it has passed and
+# that very DMG is published, in seconds, instead of being built a second time.
+#
+# GitHub can be short of Macs, and every macOS job queues separately, so there
+# are as few in a row as the split below allows; retry.yml re-runs what never got
+# a Mac.
 #
 # Each job gets only what it needs:
 #
-#   checks   tests                          no secrets
-#   build    runs third-party Python code   no secrets, no write access
+#   checks   tests and builds the app; runs third-party Python code
+#                                           no secrets, no write access
 #   sign     holds the signing key          runs only Apple's tools and our script
 #   verify   starts the signed app          no secrets
 #   publish  may write releases             runs only `gh`
@@ -37,6 +42,9 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
+    outputs:
+      proven: ${{ steps.proven.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,40 +59,24 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME, but src/appinfo.py says $version"
             exit 1
           fi
+      - name: Look for a passed dry run of this exact commit
+        id: proven
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./packaging/find_dry_run.sh "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   checks:
+    needs: version
+    if: needs.version.outputs.proven == ''
     permissions:
       contents: read
     uses: ./.github/workflows/checks.yml
-
-  build:
-    needs: [version, checks]
-    runs-on: macos-26
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-      - name: Build the unsigned app
-        run: |
-          ./packaging/install_deps.sh
-          ./packaging/build_dmg.sh build
-          # Zipped by ditto: the artifact upload would drop symlinks and modes.
-          ditto -c -k --keepParent "dist/Browser Tab Counter.app" unsigned.zip
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: unsigned-app
-          path: unsigned.zip
-          retention-days: 1
-          if-no-files-found: error
+    with:
+      upload-app: true
 
   sign:
-    needs: build
+    needs: checks
     runs-on: macos-26
     timeout-minutes: 120
     permissions:
@@ -178,17 +170,24 @@ jobs:
           ./packaging/check_login_item.sh dist/*.dmg "$kind"
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: verify
+    needs: [version, verify]
+    # Verified just now, or by the dry run (and then the jobs above were skipped).
+    if: >-
+      !cancelled() && startsWith(github.ref, 'refs/tags/')
+      && needs.version.result == 'success'
+      && (needs.verify.result == 'success' || needs.version.outputs.proven != '')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: BrowserTabCounter-dmg
           path: dist
+          run-id: ${{ needs.version.outputs.proven || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}

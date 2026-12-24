@@ -12,7 +12,13 @@ name: checks
 # Signing and notarizing happen only in release.yml.
 on:
   workflow_call:
+    inputs:
+      upload-app:
+        description: Hand the tested, unsigned app to the caller
+        type: boolean
+        default: false
   push:
+    branches: ["**"]      # not tags: release.yml covers those
     paths: &paths
       - ".github/workflows/**"
       - "src/**"
@@ -79,4 +85,15 @@ jobs:
       - name: Build the app (unsigned) and start it
         run: |
           ./packaging/build_dmg.sh build
+          # Zipped before it is started, and by ditto: the artifact upload would
+          # drop symlinks and modes.
+          ditto -c -k --keepParent "dist/Browser Tab Counter.app" unsigned.zip
           ./packaging/smoke_launch.sh "dist/Browser Tab Counter.app"
+
+      - if: inputs.upload-app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-app
+          path: unsigned.zip
+          retention-days: 1
+          if-no-files-found: error
