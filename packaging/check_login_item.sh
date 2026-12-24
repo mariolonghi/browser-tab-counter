@@ -13,14 +13,16 @@ hdiutil detach -quiet "$WORK/mnt"
 # As 0.11.0 left it: settings, and a plist holding the app's path.
 SUPPORT="$HOME/Library/Application Support/BrowserTabCounter"
 PLIST="$HOME/Library/LaunchAgents/$ID.plist"
-# In each of sfltool's records the Disposition comes before the Identifier.
+# The app's own login item is "2.<id>"; the old LaunchAgent is listed too, under
+# another prefix. In each record the Disposition comes before the Identifier.
 enabled_in() {
     awk -v id="$ID" '/^ *#[0-9]+:/ { on = 0 }
         /^ *Disposition:/ { on = /\[enabled, allowed/ }
-        /^ *Identifier:/ && on && substr($2, length($2) - length(id) + 1) == id { found = 1 }
+        /^ *Identifier:/ && on && $2 == "2." id { found = 1 }
         END { exit !found }'
 }
 registered() { sudo sfltool dumpbtm | enabled_in; }
+records() { sudo sfltool dumpbtm | grep -B8 -A8 "Identifier: .*$ID" || true; }
 start_and_stop() {
     "/Applications/Browser Tab Counter.app/Contents/MacOS/Browser Tab Counter" &
     local pid=$!
@@ -37,8 +39,8 @@ case "$2" in
         plutil -insert ProgramArguments -json '["/usr/bin/open","/Volumes/Old/Browser Tab Counter.app"]' "$PLIST"
         plutil -insert RunAtLoad -bool true "$PLIST" ;;
 esac
-if registered; then echo "already registered; this proves nothing" >&2; exit 1; fi
+if registered; then echo "already registered; this proves nothing" >&2; records >&2; exit 1; fi
 start_and_stop
-registered || { echo "not registered as a login item" >&2; sudo sfltool dumpbtm | grep -B3 -A14 "$ID" >&2 || true; exit 1; }
+registered || { echo "not registered as a login item" >&2; records >&2; exit 1; }
 [[ ! -e "$PLIST" ]] || { echo "the old LaunchAgent is still there" >&2; exit 1; }
 echo "    $2 install: registered as a login item"
