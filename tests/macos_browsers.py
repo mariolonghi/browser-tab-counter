@@ -78,7 +78,15 @@ def exercise(name, gather, make_tab, folder):
     assert not running(b), f"counting launched {name}"
 
     print(f"{name}: stays closed when counted")
-    subprocess.run(["open", "-a", name, page(folder, "T0")], check=True)
+    # Not waiting for `open`: it only returns once the app has finished launching,
+    # which a browser showing its welcome screen never does.
+    first = page(folder, "T0")
+    if name == "Safari":
+        subprocess.Popen(["open", "-a", name, first])
+    else:
+        subprocess.Popen(["open", "-a", name, "--args", "--no-first-run",
+                          "--no-default-browser-check",
+                          f"--user-data-dir={folder}/profile", first])
     wait_for(f"{name} to start", lambda: running(b))
     wait_for(f"{name} to answer", lambda: count(b).tabs >= 1)
     print(f"{name}: answers")
@@ -128,7 +136,7 @@ if __name__ == "__main__":
         sys.exit("This opens and closes tabs in your browsers; set BTC_LIVE=1 if you mean it.")
     sys.stdout.reconfigure(line_buffering=True)
     faulthandler.dump_traceback_later(240, exit=True)     # say where, if it hangs
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         exercise("Google Chrome", x._chromium_gather,
                  'make new tab at end of tabs of window 1 with properties {{URL:"{url}"}}', d)
         exercise("Safari", x._safari_gather,

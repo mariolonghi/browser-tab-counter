@@ -79,9 +79,12 @@ jobs:
         run: ./.venv/bin/python tests/macos_browsers.py
 
       - name: Build the app (unsigned) and start it
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
         run: |
           ./packaging/build_dmg.sh build
           for i in 1 2 3; do echo "<title>$i</title>" > "$RUNNER_TEMP/$i.html"; done
-          open -a "Google Chrome" "$RUNNER_TEMP"/[123].html
+          open -a "Google Chrome" --args --no-first-run --no-default-browser-check \
+            --user-data-dir="$RUNNER_TEMP/profile" "$RUNNER_TEMP"/[123].html &
           sleep 10
           EXPECT_TABS=3 ./packaging/smoke_launch.sh "dist/Browser Tab Counter.app"
