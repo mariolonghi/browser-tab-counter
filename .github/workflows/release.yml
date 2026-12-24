@@ -153,6 +153,7 @@ jobs:
   verify:
     needs: sign
     strategy:
+      fail-fast: false
       matrix:
         # Both architectures: the entitlements can be right for one and hang the
         # other (see packaging/entitlements.plist).

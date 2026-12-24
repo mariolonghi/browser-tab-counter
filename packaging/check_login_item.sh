@@ -13,7 +13,14 @@ hdiutil detach -quiet "$WORK/mnt"
 # As 0.11.0 left it: settings, and a plist holding the app's path.
 SUPPORT="$HOME/Library/Application Support/BrowserTabCounter"
 PLIST="$HOME/Library/LaunchAgents/$ID.plist"
-registered() { sudo sfltool dumpbtm | grep -A12 "Identifier: .*$ID" | grep -q "Disposition: \[enabled"; }
+# In each of sfltool's records the Disposition comes before the Identifier.
+enabled_in() {
+    awk -v id="$ID" '/^ *#[0-9]+:/ { on = 0 }
+        /^ *Disposition:/ { on = /\[enabled, allowed/ }
+        /^ *Identifier:/ && on && substr($2, length($2) - length(id) + 1) == id { found = 1 }
+        END { exit !found }'
+}
+registered() { sudo sfltool dumpbtm | enabled_in; }
 start_and_stop() {
     "/Applications/Browser Tab Counter.app/Contents/MacOS/Browser Tab Counter" &
     local pid=$!
