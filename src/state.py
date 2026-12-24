@@ -52,7 +52,11 @@ class Tracker:
         return Snapshot(
             total=total_tabs(counts),
             complete=all(c.ok for c in counts if c.running),
-            settled=all(n > MAX_HICCUPS for n in failing.values()),
+            # …and if browsers are open but none can be read, there is no
+            # measurement at all, however long that lasts.
+            settled=(all(n > MAX_HICCUPS for n in failing.values())
+                     and (any(c.ok for c in counts)
+                          or not any(c.running for c in counts))),
         )
 
 

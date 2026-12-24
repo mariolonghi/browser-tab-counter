@@ -77,6 +77,14 @@ def test_a_permanently_failing_browser_does_not_block_the_rest():
         [chrome(5), safari(status=Status.NEEDS_PERMISSION)]).settled
 
 
+def test_nothing_readable_is_not_a_measurement():
+    """It used to put a 0 in the history while the permission prompt was open."""
+    tracker = state.Tracker()
+    for status in (Status.NEEDS_PERMISSION, Status.ERROR):
+        assert not any(tracker.snapshot([chrome(status=status)]).settled for _ in range(6))
+    assert tracker.snapshot([]).settled and tracker.snapshot([chrome(0)]).settled
+
+
 def test_an_unanswered_permission_prompt_is_not_a_slow_browser():
     tracker, slow = state.Tracker(), [chrome(status=Status.TIMEOUT)]
     assert tracker.clarify(slow)[0].status is Status.NEEDS_PERMISSION
