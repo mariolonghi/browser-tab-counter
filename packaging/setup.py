@@ -26,11 +26,17 @@ OPTIONS = {
     "argv_emulation": False,          # menu-bar app; Carbon argv emulation not needed
     "includes": ["tabcount", "login_item", "appinfo", "permissions", "updates",
                  "prefs", "history", "tabexport", "selfupdate",
-                 "i18n", "translations"],
+                 "i18n", "translations", "state", "notify",
+                 # Imported lazily, inside functions.
+                 "ServiceManagement", "UserNotifications"],
     "packages": ["rumps", "certifi"],
     # We never use tkinter; excluding it drops the Tcl/Tk frameworks (smaller
     # bundle + fewer binaries for notarization to scrutinize).
-    "excludes": ["tkinter"],
+    # The rest is build tooling that gets pulled in through optional imports: dead
+    # weight, and code we'd be shipping under our signature for no reason.
+    "excludes": ["tkinter", "setuptools", "pkg_resources", "_distutils_hack",
+                 "pip", "wheel", "packaging", "ensurepip", "distutils",
+                 "unittest", "test", "pydoc", "pydoc_data", "lib2to3", "idlelib"],
     "plist": {
         "CFBundleName": "Browser Tab Counter",
         "CFBundleDisplayName": "Browser Tab Counter",
@@ -71,5 +77,4 @@ setup(
     name="Browser Tab Counter",
     data_files=DATA_FILES,
     options={"py2app": OPTIONS},
-    setup_requires=["py2app"],
 )

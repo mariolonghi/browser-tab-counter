@@ -1,48 +1,86 @@
 name: checks
 
-# Fast correctness gate on every push/PR that touches the app:
+# The correctness gate: on every push/PR that touches the app, and again as the
+# first step of a release (release.yml calls this file).
 #
-#  * locale parity — a language must exist in all three places that matter
-#    (packaging/locales/*.lproj, CFBundleLocalizations in setup.py, and the UI
-#    catalogues in src/translations.py). See packaging/check_locales.py.
-#  * the test suite — Firefox counting, tab export, self-update, i18n.
+#  * linux — locale parity (packaging/check_locales.py) and the test suites.
+#    Stdlib-only, done in seconds.
+#  * macos — what Linux can't tell: the locked dependencies install, the suites
+#    pass there too, the menu-bar app runs through its states in a real run loop,
+#    and the built bundle starts and counts.
 #
-# Both are stdlib-only, so this needs no dependency install and runs in seconds.
-# The heavyweight signed/notarized build stays in release.yml (tag pushes only).
+# Signing and notarizing happen only in release.yml.
 on:
+  workflow_call:
   push:
-    paths:
-      - ".github/workflows/checks.yml"
+    paths: &paths
+      - ".github/workflows/**"
       - "src/**"
       - "tests/**"
       - "packaging/**"
+      - "requirements*"
   pull_request:
-    paths:
-      - ".github/workflows/checks.yml"
-      - "src/**"
-      - "tests/**"
-      - "packaging/**"
+    paths: *paths
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # "checks-" keeps this apart from the caller's own group when release.yml calls
+  # it; sharing one would make the two cancel each other.
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  checks:
-    runs-on: ubuntu-latest   # ubuntu-24.04 ships Python 3.12; no setup step needed
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Locale parity
         run: python3 packaging/check_locales.py
 
-      - name: Test suite
+      - name: Test suites
         run: |
           set -euo pipefail
           for t in tests/test_*.py; do
             echo "--- $t"
             python3 "$t"
           done
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install locked dependencies
+        run: ./packaging/install_deps.sh
+
+      - name: Test suites
+        run: |
+          set -euo pipefail
+          for t in tests/test_*.py tests/macos_app.py; do
+            echo "--- $t"
+            ./.venv/bin/python "$t"
+          done
+
+      - name: Counting and exporting from real browsers
+        run: ./.venv/bin/python tests/macos_browsers.py
+
+      - name: Build the app (unsigned) and start it
+        run: |
+          ./packaging/build_dmg.sh build
+          for i in 1 2 3; do echo "<title>$i</title>" > "$RUNNER_TEMP/$i.html"; done
+          open -a "Google Chrome" "$RUNNER_TEMP"/[123].html
+          sleep 10
+          EXPECT_TABS=3 ./packaging/smoke_launch.sh "dist/Browser Tab Counter.app"

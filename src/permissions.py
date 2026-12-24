@@ -24,10 +24,13 @@ def reset_automation() -> tuple[bool, str]:
     Returns (ok, message). After this, the next Apple event to a browser will
     prompt again. Only affects entries where THIS app is the source.
     """
-    proc = subprocess.run(
-        ["tccutil", "reset", "AppleEvents", BUNDLE_ID],
-        capture_output=True, encoding="utf-8", errors="replace",
-    )
+    try:
+        proc = subprocess.run(
+            ["tccutil", "reset", "AppleEvents", BUNDLE_ID],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, str(exc)
     msg = (proc.stdout or proc.stderr).strip()
     return proc.returncode == 0, msg
 

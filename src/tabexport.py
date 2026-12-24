@@ -16,14 +16,17 @@ count.
 
 from __future__ import annotations
 
+import base64
 import csv
+import hashlib
 import html
+import os
 from dataclasses import dataclass
 from datetime import datetime
 
 import appinfo
 import tabcount
-from i18n import _, format_datetime, ngettext
+from i18n import _, format_datetime, language, ngettext
 
 # Control-char delimiters — vanishingly unlikely inside a title/URL.
 _FS = "\x1f"
@@ -61,6 +64,12 @@ class Tab:
     url: str = ""
 
 
+@dataclass(frozen=True)
+class Snapshot:
+    rows: list[Tab]
+    captured: datetime        # when the tabs were read, not when the file is saved
+
+
 # --------------------------------------------------------------------------
 # AppleScript gather (Safari + Chromium)
 # --------------------------------------------------------------------------
@@ -70,68 +79,92 @@ class Tab:
 # tens of seconds (measured: 53 ms/tab, ~11 s for 213 tabs). Bulk access is one
 # round-trip per property per window, which is ~27x faster and scales with the
 # number of windows rather than tabs. See issue #1.
-_CHROMIUM_SCRIPT = (
-    "set FS to (character id 31)\n"
-    "set RS to (character id 30)\n"
-    "set acc to {{}}\n"
-    'tell application "{app}"\n'
-    "  set wi to 0\n"
-    "  repeat with w in windows\n"
-    "    set wi to wi + 1\n"
-    "    set atc to (active tab index of w)\n"
-    '    set wmode to "normal"\n'
-    "    try\n"
-    "      set wmode to (mode of w)\n"
-    "    end try\n"
-    "    set tt to title of every tab of w\n"
-    "    set uu to URL of every tab of w\n"
-    "    set ll to {{}}\n"
-    "    try\n"
-    "      set ll to loading of every tab of w\n"
-    "    end try\n"
-    "    repeat with k from 1 to (count of tt)\n"
-    '      set ld to ""\n'
-    "      try\n"
-    "        set ld to (item k of ll) as text\n"
-    "      end try\n"
-    "      set end of acc to ((wi as text) & FS & (k as text) & FS & "
-    "(atc as text) & FS & wmode & FS & ld & FS & (item k of tt) & FS & "
-    "(item k of uu))\n"
-    "    end repeat\n"
-    "  end repeat\n"
-    "end tell\n"
-    "set AppleScript's text item delimiters to RS\n"
-    "set outp to acc as text\n"
-    'set AppleScript\'s text item delimiters to ""\n'
-    "return outp"
+#
+# The price of bulk reads: titles and URLs arrive in separate round-trips, and a
+# tab opened or closed in between would shift one list against the other, giving
+# tabs each other's URLs. So the URLs are read before AND after the titles; if
+# they differ the window was changing, and it is read again.
+_CHANGED = 9001               # our own error number: "wouldn't hold still"
+
+
+def _gather_body(title_property: str, before: str, extras: str, columns: str) -> str:
+    return (
+        "set FS to (character id 31)\n"
+        "set acc to {}\n"
+        "set wi to 0\n"
+        "repeat with w in windows\n"
+        "  set wi to wi + 1\n"
+        "  set n to 0\n"
+        "  try\n"
+        "    set n to count of tabs of w\n"
+        "  on error m number e\n"
+        # Not every window has tabs (Safari lists some panels). Only "no such
+        # thing" means that; a timeout or denied permission must surface.
+        "    if e is not in {-1728, -1700, -1719} then error m number e\n"
+        "  end try\n"
+        "  if n > 0 then\n"
+        f"{before}"
+        "    set stable to false\n"
+        "    repeat 6 times\n"
+        "      set u1 to URL of every tab of w\n"
+        f"      set tt to {title_property} of every tab of w\n"
+        f"{extras}"
+        "      set uu to URL of every tab of w\n"
+        "      considering case\n"
+        "        if u1 = uu and (count of tt) = (count of uu) then set stable to true\n"
+        "      end considering\n"
+        "      if stable then exit repeat\n"
+        "      delay 0.3\n"
+        "    end repeat\n"
+        f'    if not stable then error "changing" number {_CHANGED}\n'
+        "    repeat with k from 1 to (count of tt)\n"
+        f"      set end of acc to ((wi as text) & FS & (k as text) & FS & {columns}"
+        " & FS & (item k of tt) & FS & (item k of uu))\n"
+        "    end repeat\n"
+        "  end if\n"
+        "end repeat\n"
+        "set AppleScript's text item delimiters to (character id 30)\n"
+        "set outp to acc as text\n"
+        "set AppleScript's text item delimiters to \"\"\n"
+        "return outp"
+    )
+
+
+_CHROMIUM_BODY = _gather_body(
+    "title",
+    before=(
+        "    set atc to (active tab index of w)\n"
+        '    set wmode to "normal"\n'
+        "    try\n"
+        "      set wmode to (mode of w)\n"
+        "    end try\n"
+        "    set ll to {}\n"
+    ),
+    extras=(
+        "      try\n"
+        "        set ll to loading of every tab of w\n"
+        "      end try\n"
+    ),
+    columns='(atc as text) & FS & wmode & FS & my itemText(ll, k)',
+)
+# Handlers can't be defined inside a tell/if block, so it follows the script.
+_ITEM_TEXT = (
+    "\non itemText(xs, k)\n"
+    "  if k > (count of xs) then return \"\"\n"
+    "  return (item k of xs) as text\n"
+    "end itemText"
 )
 
-_SAFARI_SCRIPT = (
-    "set FS to (character id 31)\n"
-    "set RS to (character id 30)\n"
-    "set acc to {}\n"
-    'tell application "Safari"\n'
-    "  set wi to 0\n"
-    "  repeat with w in windows\n"
-    "    set wi to wi + 1\n"
-    "    set cti to 0\n"
-    "    try\n"
-    "      set cti to (index of current tab of w)\n"
-    "    end try\n"
-    "    try\n"
-    "      set tt to name of every tab of w\n"
-    "      set uu to URL of every tab of w\n"
-    "      repeat with k from 1 to (count of tt)\n"
-    "        set end of acc to ((wi as text) & FS & (k as text) & FS & "
-    "(cti as text) & FS & (item k of tt) & FS & (item k of uu))\n"
-    "      end repeat\n"
-    "    end try\n"
-    "  end repeat\n"
-    "end tell\n"
-    "set AppleScript's text item delimiters to RS\n"
-    "set outp to acc as text\n"
-    'set AppleScript\'s text item delimiters to ""\n'
-    "return outp"
+_SAFARI_BODY = _gather_body(
+    "name",
+    before=(
+        "    set cti to 0\n"
+        "    try\n"
+        "      set cti to (index of current tab of w)\n"
+        "    end try\n"
+    ),
+    extras="",
+    columns="(cti as text)",
 )
 
 
@@ -148,85 +181,100 @@ def _records(out: str):
             yield rec.split(_FS)
 
 
-def _chromium_gather(browser: tabcount.Browser) -> list[Tab]:
-    ok, out = tabcount._osascript(_CHROMIUM_SCRIPT.format(app=browser.name),
-                                  timeout=GATHER_TIMEOUT)
+def _run_gather(browser: tabcount.Browser, script: str, width: int):
+    """Run a gather script; yields its records, raising if it couldn't be read."""
+    ok, out = tabcount._osascript(script, timeout=GATHER_TIMEOUT)
     if not ok:
-        raise ExportError(f"{browser.name}: {out or 'could not be read'}")
-    if not out:
-        return []
-    rows: list[Tab] = []
+        reason = out or "?"
+        if f"({_CHANGED})" in out:
+            reason = _("the tabs were changing while being read, please try again")
+        elif tabcount.classify_error(out) is tabcount.Status.TIMEOUT:
+            reason = _("not responding")
+        elif tabcount.classify_error(out) is tabcount.Status.NEEDS_PERMISSION:
+            reason = _("needs permission ✗")
+        raise ExportError(f"{browser.name}: {reason}")
+    if out == tabcount.NOT_RUNNING_REPLY:         # quit since we looked
+        return
     for p in _records(out):
-        if len(p) < 7:
-            continue
-        try:
-            wi, ti, atc = int(p[0]), int(p[1]), int(p[2])
-        except ValueError:
-            continue
-        rows.append(Tab(
-            browser=browser.name, window=wi, tab=ti,
+        if len(p) != width:
+            raise ExportError(f"{browser.name}: unexpected reply")
+        yield p
+
+
+def _text(value: str) -> str:
+    """A tab without a title/URL comes back as AppleScript's `missing value`."""
+    return "" if value == "missing value" else value
+
+
+def _chromium_gather(browser: tabcount.Browser, bundle_id: str) -> list[Tab]:
+    script = tabcount.guarded(bundle_id, _CHROMIUM_BODY) + _ITEM_TEXT
+    return [
+        Tab(browser=browser.name, window=int(wi), tab=int(ti),
             active="yes" if ti == atc else "no",
-            loading=_yesno(p[4]), window_mode=p[3],
-            title=p[5], url=p[6],
-        ))
-    return rows
+            loading=_yesno(loading), window_mode=_text(mode),
+            title=_text(title), url=_text(url))
+        for wi, ti, atc, mode, loading, title, url in _run_gather(browser, script, 7)
+    ]
 
 
-def _safari_gather(browser: tabcount.Browser) -> list[Tab]:
-    ok, out = tabcount._osascript(_SAFARI_SCRIPT, timeout=GATHER_TIMEOUT)
-    if not ok:
-        raise ExportError(f"{browser.name}: {out or 'could not be read'}")
-    if not out:
-        return []
-    rows: list[Tab] = []
-    for p in _records(out):
-        if len(p) < 5:
-            continue
-        try:
-            wi, ti, cti = int(p[0]), int(p[1]), int(p[2])
-        except ValueError:
-            continue
-        rows.append(Tab(
-            browser=browser.name, window=wi, tab=ti,
+def _safari_gather(browser: tabcount.Browser, bundle_id: str) -> list[Tab]:
+    script = tabcount.guarded(bundle_id, _SAFARI_BODY)
+    return [
+        Tab(browser=browser.name, window=int(wi), tab=int(ti),
             active="yes" if ti == cti else "no",
-            title=p[3], url=p[4],
-        ))
-    return rows
+            title=_text(title), url=_text(url))
+        for wi, ti, cti, title, url in _run_gather(browser, script, 5)
+    ]
 
 
 # --------------------------------------------------------------------------
 # Firefox gather (session file)
 # --------------------------------------------------------------------------
 
+def _current_entry(tab: dict) -> dict:
+    """The page a tab is showing. `entries` is its whole back/forward history and
+    `index` (1-based) the position in it; after going Back it isn't the last."""
+    entries = tab.get("entries") or []
+    if not entries:
+        return {}
+    index = tab.get("index")
+    if not isinstance(index, int) or not 1 <= index <= len(entries):
+        index = len(entries)
+    return entries[index - 1]
+
+
 def _firefox_gather(browser: tabcount.Browser) -> list[Tab]:
+    profiles = tabcount.active_profiles(browser.app_support)
+    if not profiles:
+        raise ExportError(f"{browser.name}: {_('could not be read')}")
     rows: list[Tab] = []
-    for profile in tabcount._firefox_profile_dirs(browser.app_support):
-        if not tabcount._profile_is_open(profile):
-            continue
+    offset = 0                                    # window numbers across profiles
+    for profile in profiles:
         data = tabcount._read_firefox_session(profile)
-        if not data:
-            continue
-        for wi, w in enumerate(data.get("windows", []), start=1):
+        if data is None:
+            raise ExportError(f"{browser.name}: {_('could not be read')}")
+        windows = data.get("windows", [])
+        for wi, w in enumerate(windows, start=offset + 1):
             selected = w.get("selected", 0)
             for ti, t in enumerate(w.get("tabs", []), start=1):
-                entries = t.get("entries", [])
-                if not entries:
-                    continue
-                cur = entries[-1]
                 last = ""
                 ms = t.get("lastAccessed")
                 if ms:
                     try:
                         last = datetime.fromtimestamp(ms / 1000).isoformat(timespec="seconds")
-                    except (ValueError, OSError, OverflowError):
+                    except (ValueError, OSError, OverflowError, TypeError):
                         last = ""
+                # A tab with no history yet (new, or not restored) still counts:
+                # the export must agree with the number in the menu bar.
+                cur = _current_entry(t)
                 rows.append(Tab(
                     browser=browser.name, window=wi, tab=ti,
                     active="yes" if ti == selected else "no",
                     pinned="yes" if t.get("pinned") else "no",
                     last_accessed=last,
-                    title=cur.get("title", ""), url=cur.get("url", ""),
+                    title=cur.get("title") or "", url=cur.get("url") or "",
                 ))
+        offset += len(windows)
     return rows
 
 
@@ -234,20 +282,42 @@ def _firefox_gather(browser: tabcount.Browser) -> list[Tab]:
 # Public API
 # --------------------------------------------------------------------------
 
-def gather_all() -> list[Tab]:
-    """Snapshot every open tab across running browsers. On demand only."""
-    running = tabcount.running_process_names()
+def gather_all(running: dict[str, str] | None = None) -> Snapshot:
+    """Snapshot every open tab across running browsers. On demand only.
+    Blocking; call it off the main thread."""
+    if running is None:
+        running = tabcount.running_apps()
+    captured = datetime.now()
     rows: list[Tab] = []
     for b in tabcount.BROWSERS:
-        if not tabcount._is_running(b, running):
+        bundle_id = tabcount.find_running(b, running)
+        if bundle_id is None:
             continue
         if b.method == "firefox":
             rows += _firefox_gather(b)
         elif b.method == "safari":
-            rows += _safari_gather(b)
+            rows += _safari_gather(b, bundle_id)
         else:
-            rows += _chromium_gather(b)
-    return rows
+            rows += _chromium_gather(b, bundle_id)
+    return Snapshot(rows, captured)
+
+
+def open_private(path: str, newline: str | None = None):
+    """Open for writing, readable by this user only: the list of open URLs can
+    include password-reset links and private documents."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)                          # also when overwriting a file
+    return os.fdopen(fd, "w", newline=newline, encoding="utf-8")
+
+
+# Spreadsheets run a cell that starts like this as a formula, and titles are
+# whatever a web page says they are (CWE-1236). A leading quote means "text".
+_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r", "\n")
+
+
+def _csv_safe(value) -> str:
+    text = "" if value is None else str(value)
+    return "'" + text if text.startswith(_FORMULA_STARTS) else text
 
 
 def disclaimer_text() -> str:
@@ -263,11 +333,11 @@ def disclaimer_text() -> str:
 
 
 def write_csv(rows: list[Tab], path: str) -> int:
-    with open(path, "w", newline="", encoding="utf-8") as f:
+    with open_private(path, newline="") as f:
         writer = csv.writer(f)
         writer.writerow(FIELDS)
         for r in rows:
-            writer.writerow([getattr(r, k) for k in FIELDS])
+            writer.writerow([_csv_safe(getattr(r, k)) for k in FIELDS])
         # Blank separator + provenance line, so it reads as a footnote rather
         # than another data row when opened in a spreadsheet.
         writer.writerow([])
@@ -336,6 +406,14 @@ document.querySelectorAll('th').forEach(function (th, idx) {
 });
 """
 
+# Everything is escaped already; this makes the browser refuse to run or load
+# anything but our one sorting script even if an escape were ever missed.
+_CSP = (
+    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
+    "form-action 'none'; script-src 'sha256-"
+    + base64.b64encode(hashlib.sha256(_HTML_SCRIPT.encode()).digest()).decode() + "'"
+)
+
 _NUMERIC_FIELDS = {"window", "tab"}
 
 # Same columns as the CSV, but ordered for reading: what the tab *is* (title and
@@ -367,10 +445,10 @@ def _cell_html(field: str, value) -> str:
     return f'<td{css} data-sort="{sort_key}"{tip}>{esc}</td>'
 
 
-def write_html(rows: list[Tab], path: str, generated: datetime | None = None) -> int:
+def write_html(rows: list[Tab], path: str, captured: datetime | None = None) -> int:
     """Write a self-contained HTML report: one row per tab, sortable columns,
     clickable links. No external assets, so it works offline from disk."""
-    when = format_datetime(generated or datetime.now())
+    when = format_datetime(captured or datetime.now())
     browsers = sorted({r.browser for r in rows})
 
     head = "".join(
@@ -384,9 +462,10 @@ def write_html(rows: list[Tab], path: str, generated: datetime | None = None) ->
     )
 
     doc = f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="{language()}">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{_CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Open tabs {html.escape(when)}</title>
 <style>{_HTML_STYLE}</style>
@@ -414,7 +493,7 @@ anywhere.<br>
 </body>
 </html>
 """
-    with open(path, "w", encoding="utf-8") as f:
+    with open_private(path) as f:
         f.write(doc)
     return len(rows)
 
@@ -422,7 +501,7 @@ anywhere.<br>
 if __name__ == "__main__":
     import sys
     dest = sys.argv[1] if len(sys.argv) > 1 else "open-tabs.csv"
-    tabs = gather_all()
+    tabs = gather_all().rows
     n = write_html(tabs, dest) if dest.lower().endswith(".html") else write_csv(tabs, dest)
     print(f"wrote {n} tab(s) to {dest}")
     for r in tabs[:12]:

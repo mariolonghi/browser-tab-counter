@@ -1,0 +1,13 @@
+# What the app needs. The exact, hash-checked versions live in requirements.txt;
+# after changing this file (or to refresh the versions) run:
+#
+#   pip-compile --generate-hashes --allow-unsafe --upgrade requirements.in
+#   pip-compile --generate-hashes --allow-unsafe --upgrade requirements-build.in
+rumps
+# certifi ships the CA roots used for the update check and download, so an old
+# bundle weakens both. Dependabot keeps it fresh.
+certifi>=2026.6.17
+pyobjc-framework-Cocoa
+pyobjc-framework-ServiceManagement
+pyobjc-framework-UserNotifications
+py2app

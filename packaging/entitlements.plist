@@ -6,13 +6,15 @@
          runtime requires this entitlement + NSAppleEventsUsageDescription. -->
     <key>com.apple.security.automation.apple-events</key>
     <true/>
-    <!-- CPython needs writable+executable memory / JIT. -->
-    <key>com.apple.security.cs.allow-jit</key>
-    <true/>
+    <!-- Needed on INTEL only: libffi (ctypes, PyObjC) builds its callbacks in
+         writable+executable memory there. Without it the app hangs at launch on
+         Intel while working fine on Apple Silicon (tested 2026-12-24), so don't
+         judge a change here by an Apple Silicon Mac alone.
+
+         Not needed, and deliberately absent: allow-jit (no JIT in our Python) and
+         disable-library-validation (everything in the bundle carries our own
+         signature; leaving validation on keeps foreign libraries out). -->
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
-    <true/>
-    <!-- py2app bundles its own Python framework and dylibs; allow loading them. -->
-    <key>com.apple.security.cs.disable-library-validation</key>
     <true/>
 </dict>
 </plist>

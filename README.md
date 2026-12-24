@@ -64,7 +64,9 @@ action, and the app only *counts* tabs.
   and asks again. There's also **Permissions → Open Automation settings…** to jump
   straight to *System Settings → Privacy & Security → Automation*.
 - A browser showing `— (permission?)` in the dropdown just means its permission is
-  still off.
+  still off. `— (not responding)` means the browser itself is stuck or very busy.
+- If a browser can't be read, the number says so: `⧉ 12+` is "at least 12", and
+  `⧉ ?` means none of your browsers could be read.
 - **Firefox needs no pop-up** — it's counted by reading its own session file.
 
 </details>
@@ -79,11 +81,12 @@ isn't counting. It also links to mariolonghi.com.
 **Update check & one-click self-update.** Opening About checks GitHub and tells
 you whether you're on the latest version. If a newer one exists, click **Update
 now** and the app updates *itself* — it downloads the new release, **verifies it's
-notarized and signed by the same developer** (a fake "update" can't install),
-swaps itself in place, and relaunches. No admin, no manual dragging. (Running from
+notarized, signed by the same developer and really newer** (a fake or older
+"update" can't install), swaps itself in place, and relaunches. If anything goes
+wrong, the version you have stays put and the app tells you. No admin, no manual dragging. (Running from
 source or a read-only location? It falls back to a **Download update** button.)
-The check runs only when you open About, sends no personal data, and fails quietly
-when offline.
+The check runs only when you open About and sends no personal data. If it can't
+reach GitHub it says so, and you can check again.
 
 </details>
 
@@ -92,8 +95,10 @@ when offline.
 
 Menu → **Alert threshold** lets you pick a number. When your total goes **above**
 it, the indicator adds a **`⚠️`** (so it reads `⧉ ⚠️ N`) and you get a single
-notification (it re-arms once the count drops back below). Enter **0** to turn it
-off. Your choice is saved locally.
+notification (it re-arms once the count drops about 5% below the limit, so hovering
+around it doesn't nag). Enter **0** to turn it off. Your choice is saved locally.
+macOS asks once whether the app may send notifications; if you decline, the `⚠️`
+still works.
 
 </details>
 
@@ -120,7 +125,9 @@ saves it wherever you choose, in your pick of format:
 
 Each row captures as much as the browser exposes: `browser, window, tab, active,
 pinned, loading, window_mode, last_accessed, title, url`, and the file ends with a
-note saying which app version generated it.
+note saying which app version generated it. The file is readable only by your own
+user account. In the CSV, a title that a spreadsheet would run as a formula gets a
+leading `'`, so a web page can't smuggle one in.
 
 This is the one action that reads tab **titles and URLs** — so it's **on demand
 only**, **read-only**, and **local** (nothing is kept or sent).
@@ -133,7 +140,8 @@ Private/incognito windows aren't included (browsers don't expose them).
 
 **On by default** — a new install starts itself each time you log in (it's a
 menu-bar utility, after all). Don't want that? Menu → **Launch at Login** to
-toggle it off. No admin required — it uses a per-user LaunchAgent.
+toggle it off. No admin required. You'll also find it in *System Settings → General
+→ Login Items* (on macOS 11–12 it uses a per-user LaunchAgent instead).
 
 </details>
 
@@ -175,14 +183,14 @@ never launched just to count it.
 <details>
 <summary><strong>🛠️ Build from source & project layout</strong></summary>
 
-Requirements: macOS, Python **3.9+** (system `/usr/bin/python3` 3.8 is too old
-for PyObjC/rumps — use Homebrew's `python3.13`).
+Requirements: macOS 11+ and Python **3.13** (what releases are built with; the
+system `/usr/bin/python3` is too old). For a build that also runs on older macOS
+versions than yours, use the python.org installer rather than Homebrew.
 
 ```bash
 git clone https://github.com/mariolonghi/browser-tab-counter.git
 cd browser-tab-counter
-/opt/homebrew/bin/python3.13 -m venv .venv
-./.venv/bin/pip install -r requirements.txt
+./packaging/install_deps.sh python3.13     # .venv with locked, hash-checked versions
 ```
 
 Run the menu-bar app, or just the counter in the terminal (handy for testing):
@@ -195,19 +203,25 @@ Run the menu-bar app, or just the counter in the terminal (handy for testing):
 Run the tests:
 
 ```bash
-./.venv/bin/python tests/test_firefox_counting.py
+for t in tests/test_*.py tests/macos_app.py; do ./.venv/bin/python "$t"; done
 ```
 
 Build the distributable `.dmg`:
 
 ```bash
-./.venv/bin/pip install py2app
 ./packaging/build_dmg.sh          # → dist/BrowserTabCounter-<version>.dmg
 ```
 
 `build_dmg.sh` signs with a Developer ID certificate if one is present (and can
 notarize + staple the result), otherwise it falls back to an ad-hoc signature.
 **If you need info on signing and notarizing, reach out.**
+
+**Releasing:** set `VERSION` in `src/appinfo.py`, run the *Build & release DMG*
+workflow by hand to prove the build, then push the tag `v<VERSION>`.
+
+**Polling less often:** the app counts every 4 s and slows to 10 s when nothing
+changes. To change the 4, quit the app and set `"poll_seconds"` (2–300) in
+`~/Library/Application Support/BrowserTabCounter/prefs.json`.
 
 **Project layout**
 
@@ -220,6 +234,8 @@ tests/        regression tests
 | Path | Purpose |
 |------|---------|
 | `src/app.py` | rumps menu-bar app: polls, renders the number, About + Permissions menus |
+| `src/state.py` | What the indicator shows, when the alert fires, poll pace — pure logic |
+| `src/notify.py` | Notifications (UserNotifications framework) |
 | `src/tabcount.py` | UI-free tab-counting logic (AppleScript + Firefox mozLz4 parse); also a CLI |
 | `src/appinfo.py` | Shared metadata (version, bundle id, install date) — no heavy deps |
 | `src/permissions.py` | Re-trigger Automation prompts (`tccutil`) + open settings pane |
@@ -232,7 +248,7 @@ tests/        regression tests
 | `packaging/check_locales.py` | Fails if a language is advertised without a UI catalogue (run in CI) |
 | `src/history.py` | Tabs-over-time sampling → capped `history.csv` + sparkline |
 | `src/tabexport.py` | On-demand snapshot of all open tabs → CSV (title/URL + extras) |
-| `src/login_item.py` | Launch-at-login toggle (per-user LaunchAgent) |
+| `src/login_item.py` | Launch-at-login toggle (`SMAppService`, or a LaunchAgent on macOS 11–12) |
 | `packaging/setup.py` | py2app bundle config (`LSUIElement`, Automation usage string) |
 | `packaging/entitlements.plist` | Hardened-runtime entitlements (for Developer ID / notarization) |
 | `packaging/build_dmg.sh` | Build → sign (Developer ID *or* ad-hoc) → `.dmg` → optional notarize |
@@ -240,7 +256,12 @@ tests/        regression tests
 | `tests/test_tabexport.py` | Tests for the CSV export (columns, quoting, Firefox extras) |
 | `tests/test_selfupdate.py` | Tests for the self-updater's pure logic (quoting, verify, team pin) |
 | `tests/test_i18n.py` | Translation coverage, placeholders, plurals, English fallback |
-| `requirements.txt` | Runtime deps (`rumps`, `certifi`) |
+| `tests/test_state.py` | Indicator, alert, settings, history and update-check states |
+| `tests/macos_app.py` | Drives the real menu-bar app through its states, with stand-in browsers |
+| `tests/macos_browsers.py` | Counts and exports from real Chrome and Safari (CI only) |
+| `packaging/install_deps.sh` | Creates `.venv` from the locked requirements |
+| `packaging/verify_dmg.sh` | Checks a finished DMG like a user's Mac and the updater do, and starts it |
+| `requirements*.in` / `.txt` | Dependencies / the exact versions and hashes they resolve to |
 
 </details>
 
@@ -263,6 +284,9 @@ Chromium/Safari counts (via AppleScript) don't have these caveats — they're
 real-time. Making Firefox real-time too would require the macOS Accessibility API
 (an extra permission + fragile UI parsing) — not currently done.
 
+- **`rumps`,** the menu-bar library, hasn't had a release since 2022. It is small
+  and does what this app needs, so it stays, pinned by hash and with its outdated
+  notification code replaced by our own.
 - **No Mac App Store build.** The App Store requires sandboxing, which blocks
   reading Firefox's session file (and realistically needs a native Swift rewrite).
   This project targets **drag-to-install** only.

@@ -11,11 +11,14 @@ Standard library only (urllib + json); nothing extra to bundle.
 from __future__ import annotations
 
 import json
+import re
 import ssl
 import time
+import urllib.error
 import urllib.request
+from enum import Enum
 
-from appinfo import GITHUB_REPO, RELEASES_URL, VERSION
+from appinfo import GITHUB_REPO, RELEASES_PREFIX, RELEASES_URL, VERSION
 
 # Use certifi's CA bundle so HTTPS verification works inside the frozen .app.
 # (The system OpenSSL cert path is Homebrew-specific on the build machine and
@@ -27,55 +30,84 @@ except Exception:  # noqa: BLE001 - fall back to system default if certifi is mi
     _SSL_CONTEXT = ssl.create_default_context()
 
 _API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
-_CACHE_TTL = 600.0  # seconds — re-opening About won't re-hit the network
+_OK_TTL = 600.0     # seconds — re-opening About won't re-hit the network
+_ERROR_TTL = 5.0    # a failure isn't worth remembering; this absorbs a double click
 _cache: dict = {"ts": 0.0, "result": None}
 
 
-def _vtuple(tag: str) -> tuple[int, ...]:
-    """'v0.2.1' -> (0, 2, 1); tolerant of missing/odd parts."""
-    tag = (tag or "").strip().lstrip("vV")
-    out = []
-    for part in tag.split("."):
-        digits = "".join(c for c in part if c.isdigit())
-        out.append(int(digits) if digits else 0)
-    return tuple(out) or (0,)
+_VERSION_RE = re.compile(r"[vV]?(\d+)(?:\.(\d+))?(?:\.(\d+))?(.*)")
+
+
+def version_key(tag: str | None) -> tuple[int, int, int, int]:
+    """Sortable form of a version: 'v1.0' == '1.0.0', and a pre-release
+    ('1.0-beta1') sorts before its final. Unparseable sorts lowest."""
+    m = _VERSION_RE.fullmatch((tag or "").strip())
+    if not m:
+        return (0, 0, 0, 0)
+    return (int(m[1]), int(m[2] or 0), int(m[3] or 0), 0 if m[4] else 1)
+
+
+class State(Enum):
+    CURRENT = "current"
+    AVAILABLE = "available"
+    OFFLINE = "offline"
+    RATE_LIMITED = "rate_limited"
+    FAILED = "failed"
+
+
+_FAILURES = (State.OFFLINE, State.RATE_LIMITED, State.FAILED)
 
 
 class UpdateStatus:
-    def __init__(self, current: str, latest: str | None = None,
-                 url: str | None = None, asset_url: str | None = None,
-                 error: str | None = None) -> None:
-        self.current = current
+    """Outcome of one check: exactly one State, plus the release if we got one."""
+
+    def __init__(self, state: State, latest: str = "", url: str = RELEASES_URL,
+                 asset_url: str | None = None, detail: str = "") -> None:
+        self.state = state
         self.latest = latest
-        self.url = url or RELEASES_URL
+        self.url = url
         self.asset_url = asset_url      # direct .dmg download URL (for self-update)
-        self.error = error
+        self.detail = detail            # technical reason, for debugging
+
+    @classmethod
+    def from_release(cls, data: dict, current: str = VERSION) -> "UpdateStatus":
+        latest = str(data.get("tag_name") or "").strip().lstrip("vV")
+        if version_key(latest) == (0, 0, 0, 0):
+            return cls(State.FAILED, detail=f"unexpected tag {latest!r}")
+        # Only ever send the user to our own release pages, whatever the reply says.
+        url = str(data.get("html_url") or "")
+        if not url.startswith(RELEASES_PREFIX):
+            url = RELEASES_URL
+        dmg = next((a.get("browser_download_url") for a in data.get("assets") or []
+                    if str(a.get("name", "")).lower().endswith(".dmg")), None)
+        newer = version_key(latest) > version_key(current)
+        return cls(State.AVAILABLE if newer else State.CURRENT, latest, url, dmg)
 
     @property
-    def checked(self) -> bool:
-        return self.error is None and self.latest is not None
+    def failed(self) -> bool:
+        return self.state in _FAILURES
 
     @property
     def available(self) -> bool:
-        return self.latest is not None and _vtuple(self.latest) > _vtuple(self.current)
+        return self.state is State.AVAILABLE
 
     def summary(self) -> str:
         """One-line status for the About panel."""
         from i18n import _
-        if not self.checked:
-            return _("Update check unavailable (offline?)")
-        if self.available:
+        if self.state is State.AVAILABLE:
             return _("⬆ Update available: v{latest} (you have v{current})").format(
-                latest=self.latest, current=self.current)
-        return _("✓ You're on the latest version (v{current})").format(
-            current=self.current)
+                latest=self.latest, current=VERSION)
+        if self.state is State.CURRENT:
+            return _("✓ You're on the latest version (v{current})").format(
+                current=VERSION)
+        if self.state is State.OFFLINE:
+            return _("Update check unavailable (offline?)")
+        if self.state is State.RATE_LIMITED:
+            return _("Update check unavailable (GitHub is busy, try again later)")
+        return _("Update check failed")
 
 
-def check(timeout: float = 3.0, use_cache: bool = True) -> UpdateStatus:
-    now = time.time()
-    if use_cache and _cache["result"] is not None and now - _cache["ts"] < _CACHE_TTL:
-        return _cache["result"]
-
+def _fetch(timeout: float) -> UpdateStatus:
     req = urllib.request.Request(_API, headers={
         "Accept": "application/vnd.github+json",
         "User-Agent": f"BrowserTabCounter/{VERSION}",
@@ -84,27 +116,36 @@ def check(timeout: float = 3.0, use_cache: bool = True) -> UpdateStatus:
         with urllib.request.urlopen(req, timeout=timeout, context=_SSL_CONTEXT) as resp:
             # Sanity cap (2 MB): a release JSON is a few KB; never slurp
             # an unexpectedly huge response into memory.
-            data = json.loads(resp.read(2 * 1024 * 1024))
-        latest = (data.get("tag_name") or "").strip().lstrip("vV")
-        dmg = next((a.get("browser_download_url") for a in data.get("assets", [])
-                    if str(a.get("name", "")).lower().endswith(".dmg")), None)
-        status = UpdateStatus(VERSION, latest=latest or None,
-                              url=data.get("html_url"), asset_url=dmg)
-    except Exception as exc:  # noqa: BLE001 - offline/timeout/rate-limit are non-fatal
-        status = UpdateStatus(VERSION, error=f"{type(exc).__name__}: {exc}")
+            return UpdateStatus.from_release(json.loads(resp.read(2 * 1024 * 1024)))
+    except urllib.error.HTTPError as exc:
+        state = State.RATE_LIMITED if exc.code in (403, 429) else State.FAILED
+        return UpdateStatus(state, detail=f"HTTP {exc.code}")
+    except urllib.error.URLError as exc:
+        tls = isinstance(exc.reason, ssl.SSLError)
+        return UpdateStatus(State.FAILED if tls else State.OFFLINE, detail=str(exc.reason))
+    except OSError as exc:                  # includes timeouts while reading
+        return UpdateStatus(State.OFFLINE, detail=f"{type(exc).__name__}: {exc}")
+    except Exception as exc:  # noqa: BLE001 - an odd reply must not break About
+        return UpdateStatus(State.FAILED, detail=f"{type(exc).__name__}: {exc}")
 
-    _cache.update(ts=now, result=status)
+
+def cached() -> UpdateStatus | None:
+    result = _cache["result"]
+    if result is None:
+        return None
+    ttl = _ERROR_TTL if result.failed else _OK_TTL
+    return result if time.monotonic() - _cache["ts"] < ttl else None
+
+
+def check(timeout: float = 3.0, use_cache: bool = True) -> UpdateStatus:
+    """Blocking; call it off the main thread."""
+    if use_cache and (hit := cached()):
+        return hit
+    status = _fetch(timeout)
+    _cache.update(ts=time.monotonic(), result=status)
     return status
 
 
 if __name__ == "__main__":
-    # Sanity checks + a live check.
-    assert _vtuple("v0.2.1") == (0, 2, 1)
-    assert _vtuple("1.0") == (1, 0)
-    assert UpdateStatus("0.2.1", "0.3.0").available is True
-    assert UpdateStatus("0.2.1", "0.2.1").available is False
-    assert UpdateStatus("0.2.1", "0.2.0").available is False
-    assert UpdateStatus("0.2.1", error="boom").checked is False
-    print("version-compare assertions passed")
     st = check(use_cache=False)
-    print("live:", st.summary(), "| url:", st.url, "| error:", st.error)
+    print(st.state.value, "|", st.summary(), "|", st.url, "|", st.detail)

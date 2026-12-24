@@ -19,7 +19,6 @@ SV: dict[str, str] = {
     "No browsers running": "Inga webbläsare igång",
     "{n} tab total": "{n} flik totalt",
     "{n} tabs total": "{n} flikar totalt",
-    "— (permission?)": "— (behörighet?)",
     "Refresh now": "Uppdatera nu",
     "Export open tabs…": "Exportera öppna flikar…",
     "Alert threshold: off": "Varningsgräns: av",
@@ -67,12 +66,8 @@ SV: dict[str, str] = {
     "Download update": "Hämta uppdatering",
     "Visit mariolonghi.com": "Besök mariolonghi.com",
     "Update": "Uppdatering",
-    "Updating to v{latest}…": "Uppdaterar till v{latest}…",
-    "Downloading and verifying — the app will relaunch itself.":
-        "Hämtar och verifierar — appen startar om sig själv.",
     "Couldn't update automatically:\n{error}":
         "Kunde inte uppdatera automatiskt:\n{error}",
-    "Update failed:\n{error}": "Uppdateringen misslyckades:\n{error}",
     "Open download page": "Öppna nedladdningssidan",
 
     # Launch at login
@@ -172,8 +167,6 @@ SV: dict[str, str] = {
         "oväntad uppdaterings-URL, hämtar inte",
     "update download is unexpectedly large":
         "uppdateringen är oväntat stor",
-    "couldn't find the mounted update volume":
-        "kunde inte hitta den monterade uppdateringsvolymen",
     "no application found inside the update":
         "ingen app hittades i uppdateringen",
     "couldn't verify the download (verification tools unavailable)":
@@ -184,6 +177,32 @@ SV: dict[str, str] = {
         "hämtningen är inte notariserad / godkänd av macOS",
     "the download isn't signed by the expected developer":
         "hämtningen är inte signerad av rätt utvecklare",
+
+    # Added in 1.0
+    "Check again": "Sök igen",
+    "Checking for updates…": "Söker efter uppdateringar…",
+    "Downloading and verifying the update…": "Hämtar och verifierar uppdateringen…",
+    "Notifications are off for this app, so only the ⚠️ in the menu bar will show. You can allow them in System Settings › Notifications.":
+        "Notiser är avstängda för appen, så bara ⚠️ i menyraden visas. Du kan tillåta dem i Systeminställningar › Notiser.",
+    "Open Settings": "Öppna inställningar",
+    "Reading tabs…": "Läser flikar…",
+    "The update couldn't be installed. You still have v{version}.":
+        "Uppdateringen kunde inte installeras. Du har fortfarande v{version}.",
+    "This is switched off in System Settings › General › Login Items. Turn it on there.":
+        "Detta är avstängt i Systeminställningar › Allmänt › Startobjekt. Slå på det där.",
+    "Update check failed": "Uppdateringskontrollen misslyckades",
+    "Update check unavailable (GitHub is busy, try again later)":
+        "Kunde inte söka efter uppdateringar (GitHub är upptaget, försök senare)",
+    "Updated to v{version}": "Uppdaterad till v{version}",
+    "could not be read": "kunde inte läsas",
+    "not responding": "svarar inte",
+    "permission?": "behörighet?",
+    "the download doesn't match the announced version":
+        "hämtningen stämmer inte med den utannonserade versionen",
+    "the download isn't newer than the installed version":
+        "hämtningen är inte nyare än den installerade versionen",
+    "the tabs were changing while being read, please try again":
+        "flikarna ändrades medan de lästes, försök igen",
 }
 
 # --------------------------------------------------------------------------
@@ -194,7 +213,6 @@ ES: dict[str, str] = {
     "No browsers running": "No hay navegadores abiertos",
     "{n} tab total": "{n} pestaña en total",
     "{n} tabs total": "{n} pestañas en total",
-    "— (permission?)": "— (¿permiso?)",
     "Refresh now": "Actualizar ahora",
     "Export open tabs…": "Exportar pestañas abiertas…",
     "Alert threshold: off": "Umbral de aviso: desactivado",
@@ -238,12 +256,8 @@ ES: dict[str, str] = {
     "Download update": "Descargar actualización",
     "Visit mariolonghi.com": "Visitar mariolonghi.com",
     "Update": "Actualización",
-    "Updating to v{latest}…": "Actualizando a la v{latest}…",
-    "Downloading and verifying — the app will relaunch itself.":
-        "Descargando y verificando — la app se reiniciará sola.",
     "Couldn't update automatically:\n{error}":
         "No se pudo actualizar automáticamente:\n{error}",
-    "Update failed:\n{error}": "La actualización falló:\n{error}",
     "Open download page": "Abrir la página de descarga",
 
     "Couldn't update setting:\n{error}":
@@ -337,8 +351,6 @@ ES: dict[str, str] = {
         "URL de actualización inesperada, no se descargará",
     "update download is unexpectedly large":
         "la descarga de la actualización es inesperadamente grande",
-    "couldn't find the mounted update volume":
-        "no se encontró el volumen de actualización montado",
     "no application found inside the update":
         "no se encontró ninguna app dentro de la actualización",
     "couldn't verify the download (verification tools unavailable)":
@@ -349,6 +361,33 @@ ES: dict[str, str] = {
         "la descarga no está notarizada ni aceptada por macOS",
     "the download isn't signed by the expected developer":
         "la descarga no está firmada por el desarrollador esperado",
+
+    # Added in 1.0
+    "Check again": "Volver a comprobar",
+    "Checking for updates…": "Buscando actualizaciones…",
+    "Downloading and verifying the update…":
+        "Descargando y verificando la actualización…",
+    "Notifications are off for this app, so only the ⚠️ in the menu bar will show. You can allow them in System Settings › Notifications.":
+        "Las notificaciones están desactivadas para esta app, así que solo se mostrará el ⚠️ en la barra de menús. Puedes permitirlas en Ajustes del Sistema › Notificaciones.",
+    "Open Settings": "Abrir ajustes",
+    "Reading tabs…": "Leyendo pestañas…",
+    "The update couldn't be installed. You still have v{version}.":
+        "No se pudo instalar la actualización. Sigues teniendo la v{version}.",
+    "This is switched off in System Settings › General › Login Items. Turn it on there.":
+        "Está desactivado en Ajustes del Sistema › General › Ítems de inicio. Actívalo allí.",
+    "Update check failed": "Error al buscar actualizaciones",
+    "Update check unavailable (GitHub is busy, try again later)":
+        "No se pueden buscar actualizaciones (GitHub está ocupado, inténtalo más tarde)",
+    "Updated to v{version}": "Actualizado a la v{version}",
+    "could not be read": "no se pudo leer",
+    "not responding": "no responde",
+    "permission?": "¿permiso?",
+    "the download doesn't match the announced version":
+        "la descarga no coincide con la versión anunciada",
+    "the download isn't newer than the installed version":
+        "la descarga no es más reciente que la versión instalada",
+    "the tabs were changing while being read, please try again":
+        "las pestañas cambiaban mientras se leían, inténtalo de nuevo",
 }
 
 # --------------------------------------------------------------------------
@@ -359,7 +398,6 @@ DE: dict[str, str] = {
     "No browsers running": "Keine Browser geöffnet",
     "{n} tab total": "{n} Tab insgesamt",
     "{n} tabs total": "{n} Tabs insgesamt",
-    "— (permission?)": "— (Berechtigung?)",
     "Refresh now": "Jetzt aktualisieren",
     "Export open tabs…": "Offene Tabs exportieren…",
     "Alert threshold: off": "Warnschwelle: aus",
@@ -403,12 +441,8 @@ DE: dict[str, str] = {
     "Download update": "Update laden",
     "Visit mariolonghi.com": "mariolonghi.com besuchen",
     "Update": "Update",
-    "Updating to v{latest}…": "Aktualisiere auf v{latest}…",
-    "Downloading and verifying — the app will relaunch itself.":
-        "Wird geladen und geprüft — die App startet sich selbst neu.",
     "Couldn't update automatically:\n{error}":
         "Automatisches Update fehlgeschlagen:\n{error}",
-    "Update failed:\n{error}": "Update fehlgeschlagen:\n{error}",
     "Open download page": "Download-Seite öffnen",
 
     "Couldn't update setting:\n{error}":
@@ -505,8 +539,6 @@ DE: dict[str, str] = {
         "unerwartete Update-URL, Download abgelehnt",
     "update download is unexpectedly large":
         "der Update-Download ist unerwartet groß",
-    "couldn't find the mounted update volume":
-        "das eingebundene Update-Volume wurde nicht gefunden",
     "no application found inside the update":
         "im Update wurde keine App gefunden",
     "couldn't verify the download (verification tools unavailable)":
@@ -517,6 +549,32 @@ DE: dict[str, str] = {
         "der Download ist nicht notarisiert / von macOS akzeptiert",
     "the download isn't signed by the expected developer":
         "der Download stammt nicht vom erwarteten Entwickler",
+
+    # Added in 1.0
+    "Check again": "Erneut prüfen",
+    "Checking for updates…": "Suche nach Updates…",
+    "Downloading and verifying the update…": "Update wird geladen und überprüft…",
+    "Notifications are off for this app, so only the ⚠️ in the menu bar will show. You can allow them in System Settings › Notifications.":
+        "Mitteilungen sind für diese App deaktiviert, daher erscheint nur das ⚠️ in der Menüleiste. Du kannst sie in den Systemeinstellungen › Mitteilungen erlauben.",
+    "Open Settings": "Einstellungen öffnen",
+    "Reading tabs…": "Tabs werden gelesen…",
+    "The update couldn't be installed. You still have v{version}.":
+        "Das Update konnte nicht installiert werden. Du hast weiterhin v{version}.",
+    "This is switched off in System Settings › General › Login Items. Turn it on there.":
+        "Dies ist in den Systemeinstellungen › Allgemein › Anmeldeobjekte deaktiviert. Aktiviere es dort.",
+    "Update check failed": "Update-Prüfung fehlgeschlagen",
+    "Update check unavailable (GitHub is busy, try again later)":
+        "Update-Prüfung nicht möglich (GitHub ist ausgelastet, versuche es später)",
+    "Updated to v{version}": "Aktualisiert auf v{version}",
+    "could not be read": "konnte nicht gelesen werden",
+    "not responding": "antwortet nicht",
+    "permission?": "Berechtigung?",
+    "the download doesn't match the announced version":
+        "der Download entspricht nicht der angekündigten Version",
+    "the download isn't newer than the installed version":
+        "der Download ist nicht neuer als die installierte Version",
+    "the tabs were changing while being read, please try again":
+        "die Tabs haben sich beim Lesen geändert, bitte erneut versuchen",
 }
 
 
@@ -528,7 +586,6 @@ FR: dict[str, str] = {
     "No browsers running": "Aucun navigateur ouvert",
     "{n} tab total": "{n} onglet au total",
     "{n} tabs total": "{n} onglets au total",
-    "— (permission?)": "— (autorisation ?)",
     "Refresh now": "Actualiser maintenant",
     "Export open tabs…": "Exporter les onglets ouverts…",
     "Alert threshold: off": "Seuil d'alerte : désactivé",
@@ -572,12 +629,8 @@ FR: dict[str, str] = {
     "Download update": "Télécharger la mise à jour",
     "Visit mariolonghi.com": "Visiter mariolonghi.com",
     "Update": "Mise à jour",
-    "Updating to v{latest}…": "Mise à jour vers la v{latest}…",
-    "Downloading and verifying — the app will relaunch itself.":
-        "Téléchargement et vérification — l'app redémarrera toute seule.",
     "Couldn't update automatically:\n{error}":
         "Mise à jour automatique impossible :\n{error}",
-    "Update failed:\n{error}": "Échec de la mise à jour :\n{error}",
     "Open download page": "Ouvrir la page de téléchargement",
 
     "Couldn't update setting:\n{error}":
@@ -675,8 +728,6 @@ FR: dict[str, str] = {
         "URL de mise à jour inattendue, téléchargement refusé",
     "update download is unexpectedly large":
         "le téléchargement de la mise à jour est anormalement volumineux",
-    "couldn't find the mounted update volume":
-        "impossible de trouver le volume de mise à jour monté",
     "no application found inside the update":
         "aucune application trouvée dans la mise à jour",
     "couldn't verify the download (verification tools unavailable)":
@@ -687,6 +738,33 @@ FR: dict[str, str] = {
         "le téléchargement n'est pas notarisé / accepté par macOS",
     "the download isn't signed by the expected developer":
         "le téléchargement n'est pas signé par le développeur attendu",
+
+    # Added in 1.0
+    "Check again": "Vérifier à nouveau",
+    "Checking for updates…": "Recherche de mises à jour…",
+    "Downloading and verifying the update…":
+        "Téléchargement et vérification de la mise à jour…",
+    "Notifications are off for this app, so only the ⚠️ in the menu bar will show. You can allow them in System Settings › Notifications.":
+        "Les notifications sont désactivées pour cette app : seul le ⚠️ de la barre des menus s’affichera. Vous pouvez les autoriser dans Réglages Système › Notifications.",
+    "Open Settings": "Ouvrir les réglages",
+    "Reading tabs…": "Lecture des onglets…",
+    "The update couldn't be installed. You still have v{version}.":
+        "La mise à jour n’a pas pu être installée. Vous avez toujours la v{version}.",
+    "This is switched off in System Settings › General › Login Items. Turn it on there.":
+        "C’est désactivé dans Réglages Système › Général › Ouverture. Activez-le à cet endroit.",
+    "Update check failed": "Échec de la recherche de mises à jour",
+    "Update check unavailable (GitHub is busy, try again later)":
+        "Recherche de mises à jour indisponible (GitHub est occupé, réessayez plus tard)",
+    "Updated to v{version}": "Mis à jour vers la v{version}",
+    "could not be read": "lecture impossible",
+    "not responding": "ne répond pas",
+    "permission?": "autorisation ?",
+    "the download doesn't match the announced version":
+        "le téléchargement ne correspond pas à la version annoncée",
+    "the download isn't newer than the installed version":
+        "le téléchargement n’est pas plus récent que la version installée",
+    "the tabs were changing while being read, please try again":
+        "les onglets changeaient pendant la lecture, veuillez réessayer",
 }
 
 # --------------------------------------------------------------------------
@@ -697,7 +775,6 @@ PT: dict[str, str] = {
     "No browsers running": "Nenhum navegador aberto",
     "{n} tab total": "{n} aba no total",
     "{n} tabs total": "{n} abas no total",
-    "— (permission?)": "— (permissão?)",
     "Refresh now": "Atualizar agora",
     "Export open tabs…": "Exportar abas abertas…",
     "Alert threshold: off": "Limite de alerta: desativado",
@@ -741,12 +818,8 @@ PT: dict[str, str] = {
     "Download update": "Baixar atualização",
     "Visit mariolonghi.com": "Visitar mariolonghi.com",
     "Update": "Atualização",
-    "Updating to v{latest}…": "Atualizando para a v{latest}…",
-    "Downloading and verifying — the app will relaunch itself.":
-        "Baixando e verificando — o app vai reiniciar sozinho.",
     "Couldn't update automatically:\n{error}":
         "Não foi possível atualizar automaticamente:\n{error}",
-    "Update failed:\n{error}": "A atualização falhou:\n{error}",
     "Open download page": "Abrir a página de download",
 
     "Couldn't update setting:\n{error}":
@@ -842,8 +915,6 @@ PT: dict[str, str] = {
         "URL de atualização inesperada, download recusado",
     "update download is unexpectedly large":
         "o download da atualização está grande demais",
-    "couldn't find the mounted update volume":
-        "não foi possível encontrar o volume de atualização montado",
     "no application found inside the update":
         "nenhum app encontrado dentro da atualização",
     "couldn't verify the download (verification tools unavailable)":
@@ -854,6 +925,32 @@ PT: dict[str, str] = {
         "o download não está notarizado / aceito pelo macOS",
     "the download isn't signed by the expected developer":
         "o download não está assinado pelo desenvolvedor esperado",
+
+    # Added in 1.0
+    "Check again": "Verificar novamente",
+    "Checking for updates…": "Procurando atualizações…",
+    "Downloading and verifying the update…": "Baixando e verificando a atualização…",
+    "Notifications are off for this app, so only the ⚠️ in the menu bar will show. You can allow them in System Settings › Notifications.":
+        "As notificações estão desativadas para este app, então só o ⚠️ na barra de menus aparecerá. Você pode permiti-las em Ajustes do Sistema › Notificações.",
+    "Open Settings": "Abrir ajustes",
+    "Reading tabs…": "Lendo abas…",
+    "The update couldn't be installed. You still have v{version}.":
+        "Não foi possível instalar a atualização. Você continua com a v{version}.",
+    "This is switched off in System Settings › General › Login Items. Turn it on there.":
+        "Isto está desativado em Ajustes do Sistema › Geral › Itens de Início. Ative-o lá.",
+    "Update check failed": "Falha ao procurar atualizações",
+    "Update check unavailable (GitHub is busy, try again later)":
+        "Não é possível procurar atualizações (o GitHub está ocupado, tente mais tarde)",
+    "Updated to v{version}": "Atualizado para a v{version}",
+    "could not be read": "não foi possível ler",
+    "not responding": "não responde",
+    "permission?": "permissão?",
+    "the download doesn't match the announced version":
+        "o download não corresponde à versão anunciada",
+    "the download isn't newer than the installed version":
+        "o download não é mais recente que a versão instalada",
+    "the tabs were changing while being read, please try again":
+        "as abas mudaram durante a leitura, tente novamente",
 }
 
 # --------------------------------------------------------------------------
@@ -864,7 +961,6 @@ NL: dict[str, str] = {
     "No browsers running": "Geen browsers geopend",
     "{n} tab total": "{n} tabblad in totaal",
     "{n} tabs total": "{n} tabbladen in totaal",
-    "— (permission?)": "— (toegang?)",
     "Refresh now": "Nu vernieuwen",
     "Export open tabs…": "Open tabbladen exporteren…",
     "Alert threshold: off": "Waarschuwingsgrens: uit",
@@ -908,12 +1004,8 @@ NL: dict[str, str] = {
     "Download update": "Update downloaden",
     "Visit mariolonghi.com": "Ga naar mariolonghi.com",
     "Update": "Update",
-    "Updating to v{latest}…": "Bijwerken naar v{latest}…",
-    "Downloading and verifying — the app will relaunch itself.":
-        "Downloaden en verifiëren — de app start zichzelf opnieuw.",
     "Couldn't update automatically:\n{error}":
         "Automatisch bijwerken is mislukt:\n{error}",
-    "Update failed:\n{error}": "Bijwerken mislukt:\n{error}",
     "Open download page": "Downloadpagina openen",
 
     "Couldn't update setting:\n{error}":
@@ -1010,8 +1102,6 @@ NL: dict[str, str] = {
         "onverwachte update-URL, download geweigerd",
     "update download is unexpectedly large":
         "de update-download is onverwacht groot",
-    "couldn't find the mounted update volume":
-        "kon het gekoppelde update-volume niet vinden",
     "no application found inside the update":
         "geen app gevonden in de update",
     "couldn't verify the download (verification tools unavailable)":
@@ -1022,6 +1112,32 @@ NL: dict[str, str] = {
         "de download is niet genotariseerd / geaccepteerd door macOS",
     "the download isn't signed by the expected developer":
         "de download is niet ondertekend door de verwachte ontwikkelaar",
+
+    # Added in 1.0
+    "Check again": "Opnieuw controleren",
+    "Checking for updates…": "Zoeken naar updates…",
+    "Downloading and verifying the update…": "Update downloaden en verifiëren…",
+    "Notifications are off for this app, so only the ⚠️ in the menu bar will show. You can allow them in System Settings › Notifications.":
+        "Meldingen staan uit voor deze app, dus alleen de ⚠️ in de menubalk wordt getoond. Je kunt ze toestaan in Systeeminstellingen › Meldingen.",
+    "Open Settings": "Open instellingen",
+    "Reading tabs…": "Tabbladen lezen…",
+    "The update couldn't be installed. You still have v{version}.":
+        "De update kon niet worden geïnstalleerd. Je hebt nog steeds v{version}.",
+    "This is switched off in System Settings › General › Login Items. Turn it on there.":
+        "Dit staat uit in Systeeminstellingen › Algemeen › Inloggen. Zet het daar aan.",
+    "Update check failed": "Controleren op updates mislukt",
+    "Update check unavailable (GitHub is busy, try again later)":
+        "Kan niet controleren op updates (GitHub is bezet, probeer het later)",
+    "Updated to v{version}": "Bijgewerkt naar v{version}",
+    "could not be read": "kon niet worden gelezen",
+    "not responding": "reageert niet",
+    "permission?": "toestemming?",
+    "the download doesn't match the announced version":
+        "de download komt niet overeen met de aangekondigde versie",
+    "the download isn't newer than the installed version":
+        "de download is niet nieuwer dan de geïnstalleerde versie",
+    "the tabs were changing while being read, please try again":
+        "de tabbladen veranderden tijdens het lezen, probeer het opnieuw",
 }
 
 CATALOGUES: dict[str, dict[str, str]] = {

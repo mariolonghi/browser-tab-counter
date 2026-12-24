@@ -3,6 +3,11 @@
 #
 #   ./packaging/build_dmg.sh          (run from anywhere; it cd's to the repo root)
 #
+# The two halves can run separately. CI does, so that the code that needs our
+# dependencies never runs on the machine that holds the signing key:
+#   ./packaging/build_dmg.sh build    -> dist/Browser Tab Counter.app, unsigned
+#   ./packaging/build_dmg.sh package  -> sign, notarize, dmg (Apple's tools only)
+#
 # Signing behaviour is automatic:
 #   * If a "Developer ID Application" certificate is in your keychain (paid
 #     Apple Developer Program), the app is signed with it + the hardened runtime
@@ -13,6 +18,7 @@
 # Notarization (optional, needs the Developer ID signature above) runs when you
 # provide notarytool credentials, either:
 #   NOTARY_PROFILE=<name>                       # from `notarytool store-credentials`
+#   NOTARY_KEYCHAIN=<path>                      # …if not in the login keychain
 # or:
 #   NOTARY_APPLE_ID=... NOTARY_TEAM_ID=... NOTARY_PASSWORD=<app-specific-pw>
 #
@@ -23,17 +29,25 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP_NAME="Browser Tab Counter"
-VERSION="$(PYTHONPATH=src ./.venv/bin/python -c 'import appinfo; print(appinfo.VERSION)')"
-DMG_PATH="dist/BrowserTabCounter-${VERSION}.dmg"
 PY="./.venv/bin/python"
 APP="dist/${APP_NAME}.app"
 ENTITLEMENTS="packaging/entitlements.plist"
+STEP="${1:-all}"
 
-echo "==> Cleaning previous build"
-rm -rf build dist
+case "$STEP" in all|build|package) ;; *) echo "usage: $0 [build|package]" >&2; exit 2 ;; esac
 
-echo "==> Building .app (py2app) — version ${VERSION}"
-"$PY" packaging/setup.py py2app >/dev/null
+if [[ "$STEP" != "package" ]]; then
+    echo "==> Cleaning previous build"
+    rm -rf build dist
+
+    echo "==> Building .app (py2app)"
+    "$PY" packaging/setup.py py2app >/dev/null
+    ./packaging/check_bundle.sh "$APP"
+fi
+[[ "$STEP" == "build" ]] && exit 0
+
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+DMG_PATH="dist/BrowserTabCounter-${VERSION}.dmg"
 
 # ----------------------------------------------------------------------------
 # Sign
@@ -81,6 +95,7 @@ HAVE_NOTARY=0
 if [[ "$NOTARIZABLE" == "1" ]]; then
     if [[ -n "${NOTARY_PROFILE:-}" ]]; then
         NOTARY_ARGS=(--keychain-profile "$NOTARY_PROFILE"); HAVE_NOTARY=1
+        [[ -n "${NOTARY_KEYCHAIN:-}" ]] && NOTARY_ARGS+=(--keychain "$NOTARY_KEYCHAIN")
     elif [[ -n "${NOTARY_APPLE_ID:-}" && -n "${NOTARY_TEAM_ID:-}" && -n "${NOTARY_PASSWORD:-}" ]]; then
         NOTARY_ARGS=(--apple-id "$NOTARY_APPLE_ID" --team-id "$NOTARY_TEAM_ID" --password "$NOTARY_PASSWORD")
         HAVE_NOTARY=1
@@ -91,6 +106,19 @@ if [[ "$NOTARIZABLE" == "1" ]]; then
     fi
 fi
 
+# submit <file>: notarize it and wait, but not forever — a stuck submission would
+# otherwise hold the CI runner until its own limit, hours later.
+submit() {
+    local out id
+    out="$(xcrun notarytool submit "$1" "${NOTARY_ARGS[@]}" --wait --timeout 45m 2>&1)" || true
+    echo "$out"
+    grep -q "status: Accepted" <<<"$out" && return 0
+    id="$(awk '/id:/{print $2; exit}' <<<"$out")"
+    echo "==> NOTARIZATION FAILED — fetching the detailed issue log:"
+    [[ -n "$id" ]] && xcrun notarytool log "$id" "${NOTARY_ARGS[@]}" || true
+    return 1
+}
+
 # ----------------------------------------------------------------------------
 # Notarize + staple the APP itself (so the ticket travels with it — works even
 # on a first launch while offline). notarytool takes a zip, not a bare .app.
@@ -99,19 +127,11 @@ if [[ "$HAVE_NOTARY" == "1" ]]; then
     echo "==> Notarizing the app (this can take a few minutes)…"
     ZIP="dist/${APP_NAME}.zip"
     ditto -c -k --keepParent "$APP" "$ZIP"
-    SUBMIT_OUT="$(xcrun notarytool submit "$ZIP" "${NOTARY_ARGS[@]}" --wait 2>&1)" || true
-    echo "$SUBMIT_OUT"
+    submit "$ZIP"
     rm -f "$ZIP"
-    SUBMISSION_ID="$(printf '%s\n' "$SUBMIT_OUT" | awk '/id:/{print $2; exit}')"
-    if printf '%s\n' "$SUBMIT_OUT" | grep -q "status: Accepted"; then
-        echo "==> Stapling ticket to the app"
-        xcrun stapler staple "$APP"
-        xcrun stapler validate "$APP" && echo "    app staple OK"
-    else
-        echo "==> NOTARIZATION FAILED — fetching the detailed issue log:"
-        [[ -n "$SUBMISSION_ID" ]] && xcrun notarytool log "$SUBMISSION_ID" "${NOTARY_ARGS[@]}" || true
-        exit 1
-    fi
+    echo "==> Stapling ticket to the app"
+    xcrun stapler staple "$APP"
+    xcrun stapler validate "$APP" && echo "    app staple OK"
 fi
 
 # ----------------------------------------------------------------------------
@@ -120,7 +140,7 @@ fi
 echo "==> Staging DMG layout"
 STAGE="dist/dmg-stage"
 rm -rf "$STAGE"; mkdir -p "$STAGE"
-cp -R "$APP" "$STAGE/"
+ditto "$APP" "$STAGE/${APP_NAME}.app"
 ln -s /Applications "$STAGE/Applications"
 
 echo "==> Creating DMG"
@@ -142,18 +162,10 @@ fi
 # ----------------------------------------------------------------------------
 if [[ "$HAVE_NOTARY" == "1" ]]; then
     echo "==> Notarizing the DMG (this can take a few minutes)…"
-    SUBMIT_OUT2="$(xcrun notarytool submit "$DMG_PATH" "${NOTARY_ARGS[@]}" --wait 2>&1)" || true
-    echo "$SUBMIT_OUT2"
-    SUBMISSION_ID2="$(printf '%s\n' "$SUBMIT_OUT2" | awk '/id:/{print $2; exit}')"
-    if printf '%s\n' "$SUBMIT_OUT2" | grep -q "status: Accepted"; then
-        echo "==> Stapling the DMG"
-        xcrun stapler staple "$DMG_PATH"
-        xcrun stapler validate "$DMG_PATH" && echo "    dmg staple OK"
-    else
-        echo "==> DMG NOTARIZATION FAILED — fetching the detailed issue log:"
-        [[ -n "$SUBMISSION_ID2" ]] && xcrun notarytool log "$SUBMISSION_ID2" "${NOTARY_ARGS[@]}" || true
-        exit 1
-    fi
+    submit "$DMG_PATH"
+    echo "==> Stapling the DMG"
+    xcrun stapler staple "$DMG_PATH"
+    xcrun stapler validate "$DMG_PATH" && echo "    dmg staple OK"
 elif [[ "$NOTARIZABLE" == "1" ]]; then
     echo "==> NOTE: signed with Developer ID but NOT notarized (no notary creds)."
 else

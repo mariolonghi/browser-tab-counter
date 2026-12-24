@@ -11,15 +11,15 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.11.0"  # handle very large tab counts (issue #1)
+VERSION = "1.0"
 APP_NAME = "Browser Tab Counter"
 BUNDLE_ID = "com.mariolonghi.browsertabcounter"
 WEBSITE = "https://mariolonghi.com"
-POLL_SECONDS = 4
 
 # Update checks (About panel) point at the GitHub Releases of this repo.
 GITHUB_REPO = "mariolonghi/browser-tab-counter"
-RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases/latest"
+RELEASES_PREFIX = f"https://github.com/{GITHUB_REPO}/releases/"
+RELEASES_URL = RELEASES_PREFIX + "latest"
 
 
 def is_frozen() -> bool:
@@ -33,6 +33,15 @@ def bundle_path() -> Path:
         # .../Browser Tab Counter.app/Contents/MacOS/<bin> -> the .app
         return Path(sys.executable).resolve().parents[2]
     return Path(__file__).resolve().parent
+
+
+def is_stable_install() -> bool:
+    """Installed where it will still be tomorrow: not running from the mounted
+    disk image, nor from the random read-only path macOS uses for a quarantined
+    app opened straight from Downloads (App Translocation)."""
+    path = str(bundle_path())
+    return (is_frozen() and not path.startswith("/Volumes/")
+            and "/AppTranslocation/" not in path)
 
 
 def install_date() -> datetime | None:

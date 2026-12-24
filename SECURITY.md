@@ -96,11 +96,17 @@ anyone else's data, and give me a fair chance to fix things before going public.
 
 So you know what you're testing against:
 
-- Releases are **Developer ID signed, notarized and stapled**. The updater
-  checks signature integrity, notarization *and* the pinned Team ID before
-  installing, and fails closed if it can't.
-- Update downloads are HTTPS-only, restricted to GitHub hosts, and size-capped.
-- CI secrets are scoped to the one step that needs them; the third-party release
-  action is pinned to a commit SHA.
+- Releases are **Developer ID signed, notarized and stapled**. On the exact copy
+  it is about to install, the updater checks signature integrity, notarization,
+  the pinned Team ID, the bundle identifier *and* that it is the announced, newer
+  version. It fails closed if it can't.
+- Update downloads are HTTPS-only, restricted to GitHub hosts (redirects
+  included), and size-capped.
+- The app runs under the hardened runtime with library validation on and two
+  entitlements: Apple Events, and executable memory (needed on Intel).
+- Exports are readable only by you; CSV cells can't become formulas, and the HTML
+  report carries a policy that allows only its own sorting script.
+- In CI the signing key exists only in a job that runs no third-party code.
+  Dependencies are locked by hash and actions by commit SHA.
 - Secret scanning, push protection and Dependabot alerts are on.
 - The codebase has had two full security reviews.
