@@ -8,6 +8,7 @@ unless you insist with BTC_LIVE=1.
 
 from __future__ import annotations
 
+import faulthandler
 import os
 import re
 import subprocess
@@ -28,7 +29,7 @@ def browser(name):
     return next(b for b in t.BROWSERS if b.name == name)
 
 
-def tell(b, body, timeout=60):
+def tell(b, body, timeout=20):
     ok, out = t._osascript(t.guarded(b.bundle_ids[0], body), timeout=timeout)
     assert ok, out
     return out
@@ -76,9 +77,11 @@ def exercise(name, gather, make_tab, folder):
     time.sleep(2)
     assert not running(b), f"counting launched {name}"
 
+    print(f"{name}: stays closed when counted")
     subprocess.run(["open", "-a", name, page(folder, "T0")], check=True)
     wait_for(f"{name} to start", lambda: running(b))
     wait_for(f"{name} to answer", lambda: count(b).tabs >= 1)
+    print(f"{name}: answers")
     for i in range(1, TABS):
         tell(b, make_tab.format(url=page(folder, f"T{i}")))
     time.sleep(3)
@@ -100,17 +103,19 @@ def exercise(name, gather, make_tab, folder):
                 "close tab 3 of window 1\n" + make_tab.format(url=url)))
             changes.append(url)
 
-    thread = threading.Thread(target=churn)
+    thread = threading.Thread(target=churn, daemon=True)
     thread.start()
     results = {"read": 0, "refused": 0}
     try:
         for _ in range(8):
+            began = time.monotonic()
             try:
                 bad = mispaired(gather(b, b.bundle_ids[0]))
                 assert not bad, bad[:3]
                 results["read"] += 1
-            except x.ExportError:
+            except x.ExportError as exc:
                 results["refused"] += 1
+                print(f"  refused after {time.monotonic() - began:.1f}s: {exc}")
     finally:
         stop.set()
         thread.join()
@@ -121,6 +126,8 @@ def exercise(name, gather, make_tab, folder):
 if __name__ == "__main__":
     if not (os.environ.get("CI") or os.environ.get("BTC_LIVE")):
         sys.exit("This opens and closes tabs in your browsers; set BTC_LIVE=1 if you mean it.")
+    sys.stdout.reconfigure(line_buffering=True)
+    faulthandler.dump_traceback_later(240, exit=True)     # say where, if it hangs
     with tempfile.TemporaryDirectory() as d:
         exercise("Google Chrome", x._chromium_gather,
                  'make new tab at end of tabs of window 1 with properties {{URL:"{url}"}}', d)

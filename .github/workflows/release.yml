@@ -171,6 +171,10 @@ jobs:
           path: dist
       - name: Check the DMG as a user's Mac would, then start the app
         run: ./packaging/verify_dmg.sh dist/*.dmg
+      - name: Launch at Login, on a new and an upgraded install
+        run: |
+          case "$RUNNER_ARCH" in ARM64) kind=new ;; *) kind=upgrade ;; esac
+          ./packaging/check_login_item.sh dist/*.dmg "$kind"
 
   publish:
     if: startsWith(github.ref, 'refs/tags/')

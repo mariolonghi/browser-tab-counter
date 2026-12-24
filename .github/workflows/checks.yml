@@ -75,6 +75,7 @@ jobs:
           done
 
       - name: Counting and exporting from real browsers
+        timeout-minutes: 6
         run: ./.venv/bin/python tests/macos_browsers.py
 
       - name: Build the app (unsigned) and start it
